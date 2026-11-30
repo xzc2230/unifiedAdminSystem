@@ -30,6 +30,16 @@ class PackageCountryRegionsTest {
         assertEquals("us", PackageCountryRegions.accessCode(Map.of("countryCode", "br", "status", "true")));
         assertEquals("", PackageCountryRegions.geoCode(Map.of()));
     }
+    @Test void requestLogIpStoresProviderCountryNameWithoutChangingAccessCode() {
+        var geo = Map.of("country", "Brazil", "countryCode", "BR", "status", "false");
+        assertEquals("(Brazil)203.0.113.8", PackageCountryRegions.requestLogIp(geo, "203.0.113.8"));
+        assertEquals("br", PackageCountryRegions.accessCode(geo));
+        assertEquals("(br)203.0.113.8", PackageCountryRegions.requestLogIp(
+                Map.of("countryCode", "br"), "203.0.113.8"));
+        assertEquals("203.0.113.8", PackageCountryRegions.requestLogIp(Map.of(), "203.0.113.8"));
+        assertEquals("(本地)", PackageCountryRegions.requestLogIp(
+                Map.of("country", "本地", "countryCode", "本地"), null));
+    }
     @Test void requestIpShowsKnownCountryCodesInChinese() {
         assertEquals("(巴西)203.0.113.8", PackageCountryRegions.displayReqIp("(br)203.0.113.8"));
         assertEquals("(美国)1.1.1.1", PackageCountryRegions.displayReqIp("(US)1.1.1.1"));
