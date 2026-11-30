@@ -40,7 +40,7 @@ class AppAttributionResolveLogTest {
         assertEquals("POST", row.getReqMethod());
         assertTrue(row.getReqPath().endsWith("/api/v1/attribution/resolve"));
         assertEquals("client.example", row.getReqHost());
-        assertEquals("(sg)1.2.3.4", row.getReqIp());
+        assertEquals("(Singapore)1.2.3.4", row.getReqIp());
         assertTrue(row.getReqParams().contains("com.example.app"));
         assertTrue(row.getResultMsg().contains("MATCHED"));
         assertTrue(row.getErrorMsg() == null || row.getErrorMsg().isBlank());
@@ -126,7 +126,8 @@ class AppAttributionResolveLogTest {
         if (app != null) when(apps.selectAppManagerByPackageName(app.getPackageCode())).thenReturn(app);
         GeoPort geo = mock(GeoPort.class);
         when(geo.getIpAddress(any())).thenReturn("1.2.3.4");
-        when(geo.getCountryAndCountryCodeByIP("1.2.3.4")).thenReturn(Map.of("countryCode", "sg"));
+        when(geo.getCountryAndCountryCodeByIP("1.2.3.4")).thenReturn(
+                Map.of("country", "Singapore", "countryCode", "sg", "status", "false"));
         return new AppAttributionResolveFilter(new AppAttributionResolve(apps), logs, geo, Clock.system(ZoneId.of("Asia/Shanghai")));
     }
 

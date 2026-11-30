@@ -50,7 +50,7 @@ public class App2ClientService {
 
         String ipAddress = geo.getIpAddress(request);
         Map<String, String> cityNameByIp = geo.getFourPathCountryAndCountryCodeByIP(ipAddress);
-        appLog.setReqIp("(" + PackageCountryRegions.accessCode(cityNameByIp) + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(cityNameByIp, ipAddress));
 
         AppManager app = appRepository.selectAppManagerByPackageName(packageName);
         if (app == null) {

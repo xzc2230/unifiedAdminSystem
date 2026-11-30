@@ -54,7 +54,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -206,7 +206,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -344,7 +344,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -539,7 +539,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -748,7 +748,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityNameByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -904,7 +904,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityNameByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -1042,7 +1042,7 @@ public class ClientServiceImpl implements ClientService {
         AppLog appLog = new AppLog();
         appLog.setReqPath(request.getRequestURI());
         appLog.setReqHost(RequestLogHost.from(request));
-        appLog.setReqIp("(" + cityNameByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         appLog.setReqTime(java.util.Date.from(clock.instant()));
         appLog.setReqMethod(request.getMethod());
         StringBuilder stringBuilder = new StringBuilder();
@@ -1226,7 +1226,7 @@ public class ClientServiceImpl implements ClientService {
         String ipAddress = geo.getIpAddress(request);
         Map<String, String> geoInfo = geo.getCountryAndCountryCodeByIP(ipA.trim().isEmpty() ? ipAddress : ipA);
         String cityNameByIp = PackageCountryRegions.accessCode(geoInfo);
-        appLog.setReqIp("(" + cityNameByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
 
         AppManager app = appRepository.selectAppManagerByPackageName(packageName);
         if (app == null || app.getStatus() == 0) {
@@ -1352,7 +1352,7 @@ public class ClientServiceImpl implements ClientService {
         String ipAddress = geo.getIpAddress(request);
         Map<String, String> geoInfo = geo.getCountryAndCountryCodeByIP(ipAddress);
         String cityNameByIp = PackageCountryRegions.accessCode(geoInfo);
-        appLog.setReqIp("(" + cityNameByIp + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(geoInfo, ipAddress));
         AppManager app = appRepository.selectAppManagerByPackageName(packageName);
         if (app == null || app.getStatus() == 0) {
             try {
@@ -1472,7 +1472,7 @@ public class ClientServiceImpl implements ClientService {
         appLog.setPackageName(packageName);
         String ipAddress = geo.getIpAddress(request);
         Map<String, String> cityNameByIp = geo.getCountryAndCountryCodeByIP(ipAddress);
-        appLog.setReqIp("(" + PackageCountryRegions.accessCode(cityNameByIp) + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(cityNameByIp, ipAddress));
         AppManager app = appRepository.selectAppManagerByPackageName(packageName);
         if (app == null || app.getStatus() == 0) {
             try {
@@ -1586,7 +1586,7 @@ public class ClientServiceImpl implements ClientService {
         appLog.setPackageName(packageName);
         String ipAddress = geo.getIpAddress(request);
         Map<String, String> cityNameByIp = geo.getCountryAndCountryCodeByIP(ipAddress);
-        appLog.setReqIp("(" + PackageCountryRegions.accessCode(cityNameByIp) + ")" + ipAddress);
+        appLog.setReqIp(PackageCountryRegions.requestLogIp(cityNameByIp, ipAddress));
         AppManager app = appRepository.selectAppManagerByPackageName(packageName);
         if (app == null || app.getStatus() == 0) {
             try {

@@ -114,17 +114,11 @@ public class AppAttributionResolveFilter extends OncePerRequestFilter {
         try {
             if (packageName == null || packageName.isBlank()) return;
             String ip = city == null ? "" : String.valueOf(city.getOrDefault("ip", ""));
-            String country = "";
-            try {
-                country = PackageCountryRegions.accessCode(city);
-            } catch (RuntimeException ignored) {
-                country = "";
-            }
             AppLog row = new AppLog();
             row.setPackageName(packageName);
             row.setReqPath(request.getRequestURI());
             row.setReqHost(RequestLogHost.from(request));
-            row.setReqIp("(" + country + ")" + (ip == null ? "" : ip));
+            row.setReqIp(PackageCountryRegions.requestLogIp(city, ip));
             row.setReqTime(java.util.Date.from(clock.instant()));
             row.setReqMethod(request.getMethod());
             row.setReqParams(params);
