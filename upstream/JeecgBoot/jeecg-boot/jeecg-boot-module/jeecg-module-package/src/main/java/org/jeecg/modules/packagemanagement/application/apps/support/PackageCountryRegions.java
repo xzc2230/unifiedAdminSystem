@@ -70,6 +70,15 @@ public final class PackageCountryRegions {
     public static String accessCode(Map<String, String> geo) {
         return geo != null && "true".equals(geo.get("status")) ? "us" : geoCode(geo);
     }
+    /** Persist the provider country name with the request IP; codes are only a missing-name fallback. */
+    public static String requestLogIp(Map<String, String> geo, String ip) {
+        String address = ip == null ? "" : ip;
+        String country = geo == null ? "" : Objects.toString(geo.get("country"), "").trim();
+        if (country.isEmpty() && geo != null) {
+            country = Objects.toString(geo.get("countryCode"), "").trim();
+        }
+        return country.isEmpty() ? address : "(" + country + ")" + address;
+    }
     public static String regionalLink(JSONObject links, String country, String fallback) {
         String code = code(country);
         if (code.isEmpty()) return fallback;
