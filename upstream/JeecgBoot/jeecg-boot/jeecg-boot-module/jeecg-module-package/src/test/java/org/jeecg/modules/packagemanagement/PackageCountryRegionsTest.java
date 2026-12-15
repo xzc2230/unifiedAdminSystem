@@ -30,15 +30,38 @@ class PackageCountryRegionsTest {
         assertEquals("us", PackageCountryRegions.accessCode(Map.of("countryCode", "br", "status", "true")));
         assertEquals("", PackageCountryRegions.geoCode(Map.of()));
     }
-    @Test void requestLogIpStoresProviderCountryNameWithoutChangingAccessCode() {
-        var geo = Map.of("country", "Brazil", "countryCode", "BR", "status", "false");
-        assertEquals("(Brazil)203.0.113.8", PackageCountryRegions.requestLogIp(geo, "203.0.113.8"));
-        assertEquals("br", PackageCountryRegions.accessCode(geo));
-        assertEquals("(br)203.0.113.8", PackageCountryRegions.requestLogIp(
+    @Test void requestLogIpUsesTheCountryCodeWithoutChangingAccessDecisions() {
+        var geo = Map.of("country", "Brazil", "countryCode", " BR ", "status", "true");
+        assertEquals("(巴西)203.0.113.8", PackageCountryRegions.requestLogIp(geo, "203.0.113.8"));
+        assertEquals("br", PackageCountryRegions.geoCode(geo));
+        assertEquals("us", PackageCountryRegions.accessCode(geo));
+        assertTrue(PackageCountryRegions.matches("美国", PackageCountryRegions.accessCode(geo)));
+        assertEquals("(巴西)203.0.113.8", PackageCountryRegions.requestLogIp(
                 Map.of("countryCode", "br"), "203.0.113.8"));
+        assertEquals("(厄瓜多尔)203.0.113.8", PackageCountryRegions.requestLogIp(
+                Map.of("country", "Ecuador", "countryCode", "EC"), "203.0.113.8"));
+    }
+
+    @Test void requestLogIpKeepsTheOriginalValueWhenTheCodeIsUnknown() {
+        assertEquals("(Provider location)203.0.113.8", PackageCountryRegions.requestLogIp(
+                Map.of("country", "Provider location", "countryCode", "ZZ"), "203.0.113.8"));
+        assertEquals("(ZZ)203.0.113.8", PackageCountryRegions.requestLogIp(
+                Map.of("countryCode", "ZZ"), "203.0.113.8"));
         assertEquals("203.0.113.8", PackageCountryRegions.requestLogIp(Map.of(), "203.0.113.8"));
         assertEquals("(本地)", PackageCountryRegions.requestLogIp(
                 Map.of("country", "本地", "countryCode", "本地"), null));
+    }
+
+    @Test void requestIpTranslatesHistoricalEnglishNamesWithoutAddingWhitelistAliases() {
+        assertEquals("(巴西)203.0.113.8", PackageCountryRegions.displayReqIp("( Brazil )203.0.113.8", Map.of()));
+        assertEquals("(美国)203.0.113.8", PackageCountryRegions.displayReqIp(
+                "(United States of America)203.0.113.8", Map.of()));
+        assertEquals("(厄瓜多尔)2001:db8::1", PackageCountryRegions.displayReqIp("(Ecuador)2001:db8::1", Map.of()));
+        assertEquals("(字典名称)203.0.113.8", PackageCountryRegions.displayReqIp(
+                "(Brazil)203.0.113.8", Map.of("br", "字典名称")));
+        assertEquals("(Provider location)203.0.113.8", PackageCountryRegions.displayReqIp(
+                "(Provider location)203.0.113.8", Map.of()));
+        assertFalse(PackageCountryRegions.matches("br", "Brazil"));
     }
     @Test void requestIpShowsKnownCountryCodesInChinese() {
         assertEquals("(巴西)203.0.113.8", PackageCountryRegions.displayReqIp("(br)203.0.113.8"));

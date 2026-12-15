@@ -40,7 +40,7 @@ class AppAttributionResolveLogTest {
         assertEquals("POST", row.getReqMethod());
         assertTrue(row.getReqPath().endsWith("/api/v1/attribution/resolve"));
         assertEquals("client.example", row.getReqHost());
-        assertEquals("(Singapore)1.2.3.4", row.getReqIp());
+        assertEquals("(新加坡)1.2.3.4", row.getReqIp());
         assertTrue(row.getReqParams().contains("com.example.app"));
         assertTrue(row.getResultMsg().contains("MATCHED"));
         assertTrue(row.getErrorMsg() == null || row.getErrorMsg().isBlank());
