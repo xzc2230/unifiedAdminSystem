@@ -25,7 +25,10 @@ class PackageBusinessTest {
  @Test void mailFailureDoesNotStopLaterStoreTransitions(){
   var mapper=mock(StoreStatusMapper.class);var probe=mock(StoreProbePort.class);var mail=mock(MailPort.class);var service=new StoreStatusServiceImpl();inject(service,"storeStatusMapper",mapper);inject(service,"probe",probe);inject(service,"mail",mail);inject(service,"settings",new PackageManagementProperties());
   StoreStatus one=new StoreStatus();one.setStatus(0);one.setStoreUrl("one");StoreStatus two=new StoreStatus();two.setStatus(0);two.setStoreUrl("two");when(mapper.selectStoreStatusList(any())).thenReturn(List.of(one,two));when(probe.getStatus(anyString())).thenReturn(StoreProbePort.Result.listed());doThrow(new IllegalStateException("fake mail failure")).when(mail).sendEmail(anyString(),anyString(),eq("one"));
-  assertDoesNotThrow(() -> service.getStatus());assertEquals(1,two.getStatus());verify(mapper,times(2)).updateStoreStatusAndDate(any());
+  when(mapper.updateStoreProbeResult(any(),any())).thenReturn(1);
+  assertDoesNotThrow(() -> service.getStatus());
+  verify(mapper).updateStoreProbeResult(same(two),argThat(result -> result.getStatus()==1));
+  verify(mail).sendEmail(anyString(),eq("GP上架"),eq("two"));
  }
  static void inject(Object bean,String field,Object value){ReflectionTestUtils.setField(bean,field,value);}
  @Test void duplicatePackageHasNoStoreSideEffectAndPublicLookupNeedsNoLogin(){
@@ -47,7 +50,15 @@ class PackageBusinessTest {
  @Test void storeOnlyTransitionsZeroToOneAndOneToTwoWithEmails(){
   var mapper=mock(StoreStatusMapper.class);var probe=mock(StoreProbePort.class);var mail=mock(MailPort.class);var service=new StoreStatusServiceImpl();inject(service,"storeStatusMapper",mapper);inject(service,"probe",probe);inject(service,"mail",mail);PackageManagementProperties config=new PackageManagementProperties();config.setStoreRecipients("ops@example.invalid");inject(service,"settings",config);
   StoreStatus up=new StoreStatus();up.setStatus(0);up.setStoreUrl("up");up.setSuccessEmail("up@example.invalid");StoreStatus down=new StoreStatus();down.setStatus(1);down.setStoreUrl("down");StoreStatus gone=new StoreStatus();gone.setStatus(2);gone.setStoreUrl("gone");when(mapper.selectStoreStatusList(any())).thenReturn(List.of(up,down,gone));when(probe.getStatus("up")).thenReturn(StoreProbePort.Result.listed());when(probe.getStatus("down")).thenReturn(StoreProbePort.Result.delisted("HTTP 404 We're sorry, the requested URL was not found on this server."));
-  service.getStatus();assertEquals(1,up.getStatus());assertEquals(2,down.getStatus());assertNotNull(up.getSuccessDate());assertNotNull(down.getFailDate());assertEquals("HTTP 404 We're sorry, the requested URL was not found on this server.",down.getFailReason());verify(probe,never()).getStatus("gone");verify(mail).sendEmail("ops@example.invalid,up@example.invalid","GP上架","up");verify(mail).sendEmail("ops@example.invalid","GP下架","down");verify(mapper).updateStoreStatusAndDate(argThat(row->row==down && "HTTP 404 We're sorry, the requested URL was not found on this server.".equals(row.getFailReason())));verify(mapper,times(2)).updateStoreStatusAndDate(any());
+  when(mapper.updateStoreProbeResult(any(),any())).thenReturn(1);
+  service.getStatus();
+  verify(mapper).updateStoreProbeResult(same(up),argThat(result -> result.getStatus()==1 && result.getSuccessDate()!=null));
+  verify(mapper).updateStoreProbeResult(same(down),argThat(result -> result.getStatus()==2 && result.getFailDate()!=null
+          && "HTTP 404 We're sorry, the requested URL was not found on this server.".equals(result.getFailReason())));
+  verify(mapper,times(2)).updateStoreProbeResult(any(),any());
+  verify(probe,never()).getStatus("gone");
+  verify(mail).sendEmail("ops@example.invalid,up@example.invalid","GP上架","up");
+  verify(mail).sendEmail("ops@example.invalid","GP下架","down");
  }
  @Test void pwaCreatesKeysLinkAndNestedReviewsThenUpdateRetainsKeys(){
   var mapper=mock(AppPwaMapper.class);var reviews=mock(ReviewsRecordMapper.class);var gateway=mock(PwaGateway.class);var snowflake=mock(PackageSnowflake.class);var service=new AppPwaServiceImpl();inject(service,"appPwaMapper",mapper);inject(service,"reviewsRecordMapper",reviews);inject(service,"gateway",gateway);inject(service,"snowflake",snowflake);inject(service,"settings",new PackageManagementProperties());

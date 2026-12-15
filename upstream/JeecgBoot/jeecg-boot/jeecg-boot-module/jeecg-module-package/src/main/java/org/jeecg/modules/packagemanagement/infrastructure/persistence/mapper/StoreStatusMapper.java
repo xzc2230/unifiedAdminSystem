@@ -48,13 +48,7 @@ public interface StoreStatusMapper
     public StoreStatus selectStoreStatusByPlatformAndPackage(@Param("platform") String platform, @Param("packageCode") String packageCode);
 
 
-    /**
-     * 修改包状态
-     *
-     * @param storeStatus 包状态
-     * @return 结果
-     */
-    public int updateStoreStatusAndDate(StoreStatus storeStatus);
+    int updateStoreProbeResult(@Param("listing") StoreStatus listing, @Param("result") StoreStatus result);
 
     int resetStoreListing(StoreStatus storeStatus);
 
