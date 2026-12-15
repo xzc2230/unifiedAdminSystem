@@ -6,16 +6,126 @@ import org.jeecg.modules.packagemanagement.domain.store.StoreStatus;
 import org.jeecg.modules.packagemanagement.infrastructure.persistence.mapper.AppManagerMapper;
 import org.jeecg.modules.packagemanagement.infrastructure.persistence.mapper.StoreStatusMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 
 import org.jeecg.modules.packagemanagement.exception.PackageFailure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class StoreListingSyncTest {
+
+    @Test
+    void createsIosListingWithoutAppleIdAndUpdatesTheSameRecordWhenIdIsAdded() {
+        var mapper = mock(AppManagerMapper.class);
+        var stores = mock(StoreStatusMapper.class);
+        var service = new AppManagerServiceImpl();
+        PackageBusinessTest.inject(service, "appManagerMapper", mapper);
+        PackageBusinessTest.inject(service, "storeStatusMapper", stores);
+
+        var app = new AppManager();
+        app.setId(1L);
+        app.setPlatform("ios");
+        app.setPackageCode("com.test");
+        when(mapper.insertAppManager(app)).thenReturn(1);
+        assertEquals(1, service.insertAppManager(app));
+
+        var inserted = ArgumentCaptor.forClass(StoreStatus.class);
+        verify(stores).insertStoreStatus(inserted.capture());
+        var listing = inserted.getValue();
+        assertEquals("ios", listing.getPlatform());
+        assertEquals(0, listing.getStatus());
+        assertNull(listing.getAppleAppId());
+        assertNull(listing.getStoreUrl());
+        listing.setId(9L);
+
+        var edited = new AppManager();
+        edited.setId(app.getId());
+        edited.setPlatform(app.getPlatform());
+        edited.setPackageCode(app.getPackageCode());
+        edited.setAppleAppId("123456");
+        edited.setStoreRegion("cn");
+        when(mapper.selectAppManagerById(app.getId())).thenReturn(app);
+        when(stores.selectStoreStatusByPlatformAndPackage("ios", "com.test")).thenReturn(listing);
+        when(mapper.updateAppManager(edited)).thenReturn(1);
+
+        assertEquals(1, service.updateAppManager(edited));
+        verify(stores).resetStoreListing(argThat(row -> Long.valueOf(9L).equals(row.getId())
+                && row.getStatus() == 0 && "123456".equals(row.getAppleAppId())
+                && "cn".equals(row.getStoreRegion())
+                && "https://apps.apple.com/cn/app/id123456".equals(row.getStoreUrl())));
+        verify(stores, times(1)).insertStoreStatus(any());
+        verify(stores, never()).updateStoreStatus(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,", "false,' '", "true,123456"})
+    void savingSameAppleIdRepairsMissingStoreFieldsOnceWithoutResettingStatus(boolean includesAppleId, String storedAppleId) {
+        var mapper = mock(AppManagerMapper.class);
+        var stores = mock(StoreStatusMapper.class);
+        var service = new AppManagerServiceImpl();
+        PackageBusinessTest.inject(service, "appManagerMapper", mapper);
+        PackageBusinessTest.inject(service, "storeStatusMapper", stores);
+
+        var previous = new AppManager();
+        previous.setId(1L);
+        previous.setPlatform("ios");
+        previous.setPackageCode("com.test");
+        previous.setAppleAppId("123456");
+        previous.setStoreRegion("cn");
+        var app = new AppManager();
+        app.setId(previous.getId());
+        app.setPlatform(previous.getPlatform());
+        app.setPackageCode(previous.getPackageCode());
+        if (includesAppleId) app.setAppleAppId(previous.getAppleAppId());
+        app.setStoreRegion("cn");
+        var listing = new StoreStatus();
+        listing.setId(9L);
+        listing.setPlatform("ios");
+        listing.setPackageCode("com.test");
+        listing.setAppleAppId(storedAppleId);
+        listing.setStatus(1);
+        listing.setProductStatus("APPROVED");
+        var successDate = new java.util.Date(1000);
+        listing.setSuccessDate(successDate);
+        listing.setSuccessEmail("store@example.test");
+        when(mapper.selectAppManagerById(app.getId())).thenReturn(previous);
+        when(stores.selectStoreStatusByPlatformAndPackage("ios", "com.test")).thenReturn(listing);
+        when(mapper.updateAppManager(app)).thenReturn(1);
+        when(stores.updateStoreStatus(any())).thenAnswer(invocation -> {
+            StoreStatus patch = invocation.getArgument(0);
+            listing.setAppleAppId(patch.getAppleAppId());
+            listing.setStoreRegion(patch.getStoreRegion());
+            listing.setStoreUrl(patch.getStoreUrl());
+            return 1;
+        });
+
+        assertEquals(1, service.updateAppManager(app));
+        assertEquals("123456", listing.getAppleAppId());
+        assertEquals("cn", listing.getStoreRegion());
+        assertEquals("https://apps.apple.com/cn/app/id123456", listing.getStoreUrl());
+        assertEquals(1, service.updateAppManager(app));
+
+        var patch = ArgumentCaptor.forClass(StoreStatus.class);
+        verify(stores, times(1)).updateStoreStatus(patch.capture());
+        assertEquals(listing.getId(), patch.getValue().getId());
+        assertNull(patch.getValue().getStatus());
+        assertNull(patch.getValue().getProductStatus());
+        assertNull(patch.getValue().getSuccessDate());
+        assertNull(patch.getValue().getSuccessEmail());
+        assertEquals(1, listing.getStatus());
+        assertEquals("APPROVED", listing.getProductStatus());
+        assertEquals(successDate, listing.getSuccessDate());
+        assertEquals("store@example.test", listing.getSuccessEmail());
+        verify(stores, never()).resetStoreListing(any());
+        verify(stores, never()).insertStoreStatus(any());
+    }
 
     @Test
     void iosInsertWritesAppStoreUrlAndAndroidDuplicateStaysIndependent() {

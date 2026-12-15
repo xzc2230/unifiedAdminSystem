@@ -191,7 +191,7 @@
             <if test="mark != null">mark = #{mark},</if>
             <if test="packageCode != null">package_code = #{packageCode},</if>
             <if test="platform != null">platform = #{platform},</if>
-            <if test="appleAppId != null">apple_app_id = #{appleAppId},</if>
+            <if test="appleAppId != null or platform == 'ios'">apple_app_id = #{appleAppId,jdbcType=VARCHAR},</if>
             <if test="storeRegion != null">store_region = #{storeRegion},</if>
             <if test="status != null">status = #{status},</if>
             <if test="updateDate != null">update_date = #{updateDate},</if>

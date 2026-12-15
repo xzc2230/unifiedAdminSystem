@@ -13,6 +13,7 @@ import org.jeecg.modules.packagemanagement.application.store.StoreListing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -110,8 +111,11 @@ public class AppManagerServiceImpl implements IAppManagerService {
         appManager.setAreas(org.jeecg.modules.packagemanagement.application.apps.support.PackageCountryRegions.normalizeAreas(appManager.getAreas()));
         appManager.setBlockedProviders(org.jeecg.modules.packagemanagement.application.apps.support.BlockedProviders.normalize(appManager.getBlockedProviders()));
         if(appManager.getPackageCode()!=null)appManager.setPackageCode(appManager.getPackageCode().trim());
-        StoreListing.normalize(appManager);
         AppManager previous = appManager.getId() == null ? null : appManagerMapper.selectAppManagerById(appManager.getId());
+        if (previous != null && appManager.getAppleAppId() == null && "ios".equals(previous.getPlatform())) {
+            appManager.setAppleAppId(previous.getAppleAppId());
+        }
+        StoreListing.normalize(appManager);
         boolean identityChanged = false;
         if (previous != null) {
             if (previous.getPlatform() == null || previous.getPlatform().isBlank()) {
@@ -185,6 +189,18 @@ public class AppManagerServiceImpl implements IAppManagerService {
                 storeStatus.setStoreRegion(app.getStoreRegion());
             }
             storeStatusMapper.resetStoreListing(storeStatus);
+        } else if ("ios".equals(app.getPlatform()) && app.getAppleAppId() != null) {
+            String storedAppleId = storeStatus.getAppleAppId();
+            boolean missingStoreDetails = !StringUtils.hasText(storeStatus.getStoreRegion())
+                    || !StringUtils.hasText(storeStatus.getStoreUrl());
+            if (!StringUtils.hasText(storedAppleId) || (app.getAppleAppId().equals(storedAppleId) && missingStoreDetails)) {
+                StoreStatus patch = new StoreStatus();
+                patch.setId(storeStatus.getId());
+                patch.setAppleAppId(app.getAppleAppId());
+                patch.setStoreRegion(app.getStoreRegion());
+                patch.setStoreUrl(StoreListing.url(app));
+                storeStatusMapper.updateStoreStatus(patch);
+            }
         }
     }
 

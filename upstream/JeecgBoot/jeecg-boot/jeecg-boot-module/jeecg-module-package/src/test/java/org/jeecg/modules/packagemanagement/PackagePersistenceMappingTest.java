@@ -115,6 +115,15 @@ class PackagePersistenceMappingTest {
         assertTrue(store.endsWith("order by create_date desc, id desc"), store);
     }
 
+    @Test
+    void iosUpdatePersistsAnExplicitlyClearedAppleId() throws Exception {
+        AppManager app = new AppManager();
+        app.setId(17L);
+        app.setPlatform("ios");
+        String sql = listSql("AppManager", "updateAppManager", app);
+        assertTrue(sql.contains("apple_app_id = ?"), sql);
+    }
+
     private String listSql(String name, String statement, Object parameter) throws Exception {
         Configuration config = new Configuration();
         String resource = ROOT + name + "Mapper.xml";
