@@ -14,12 +14,10 @@ import org.jeecg.modules.packagemanagement.application.store.StoreStatusQuery;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 
 /**
@@ -30,7 +28,11 @@ import java.util.stream.Collectors;
  */
 @Service
 public class StoreStatusServiceImpl implements IStoreStatusService {
-    private record ProbeObservation(Boolean online, String reason) {}
+    private record ProbeObservation(Boolean online, String reason, String productStatus) {
+        private ProbeObservation(Boolean online, String reason) {
+            this(online, reason, null);
+        }
+    }
     private static final Pattern ITUNES_RESULT_COUNT = Pattern.compile("\"resultCount\"\\s*:\\s*(\\d+)");
     /** Apple lookup returns resultCount 0 for the Java client identity. A browser identity returns the listing. */
     private static final Map<String, String> ITUNES_HEADERS = Map.of("User-Agent", "Mozilla/5.0");
@@ -95,11 +97,6 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
      * @param storeStatus 包状态
      * @return 结果
      */
-    @Override
-    public int updateStoreStatusAndDate(StoreStatus storeStatus) {
-        return storeStatusMapper.updateStoreStatusAndDate(storeStatus);
-    }
-
 
     /**
      * 批量删除包状态
@@ -136,52 +133,55 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
     @Override
     public void getStatus(String platform) {
         String only = platform == null || platform.isBlank() ? null : platform.trim().toLowerCase();
-        StoreStatus storeStatus = new StoreStatus();
-        List<StoreStatus> storeStatusList = storeStatusMapper.selectStoreStatusList(storeStatus);
-        List<StoreStatus> filteredList = storeStatusList.stream()
-                .filter(status -> status.getStatus() != 2)
-                .filter(status -> only == null || only.equals(appPlatform(status)))
-                .collect(Collectors.toList());
-        if (!filteredList.isEmpty()) {
-            for (StoreStatus s : filteredList) {
-                try {
-                    String previousProduct = s.getProductStatus();
-                    ProbeObservation observed = resolveOnline(s);
-                    if (observed.online() == null) {
-                        continue;
-                    }
-                    boolean isOnline = observed.online();
-                    boolean productChanged = s.getProductStatus() != null && !s.getProductStatus().equals(previousProduct);
-                    if (s.getStatus() == 0 && isOnline) {
-                        org.slf4j.LoggerFactory.getLogger(getClass()).info("Store transition package={} status=0->1", s.getPackageCode());
-                        s.setStatus(1);
-                        s.setSuccessDate(DateUtils.getNowDate());
-                        storeStatusMapper.updateStoreStatusAndDate(s);
-                        StringBuilder stringBuffer = new StringBuilder(settings.getStoreRecipients());
-                        if (s.getSuccessEmail() != null && !s.getSuccessEmail().isEmpty()) {
-                            stringBuffer.append(stringBuffer.isEmpty() ? "" : ",").append(s.getSuccessEmail());
-                        }
-                        sendTransitionEmail(stringBuffer.toString(), listingEmailSubject(s), s.getStoreUrl());
-                    } else if (s.getStatus() == 1 && !isOnline) {
-                        String reason = observed.reason() == null || observed.reason().isBlank() ? "商店页面未返回成功状态" : observed.reason();
-                        org.slf4j.LoggerFactory.getLogger(getClass()).info("Store transition package={} status=1->2 reason={}", s.getPackageCode(), reason);
-                        s.setStatus(2);
-                        s.setFailDate(DateUtils.getNowDate());
-                        s.setFailReason(reason);
-                        storeStatusMapper.updateStoreStatusAndDate(s);
-                        StringBuilder stringBuffer = new StringBuilder(settings.getStoreRecipients());
-                        if (s.getFailEmail() != null && !s.getFailEmail().isEmpty()) {
-                            stringBuffer.append(stringBuffer.isEmpty() ? "" : ",").append(s.getFailEmail());
-                        }
-                        sendTransitionEmail(stringBuffer.toString(), delistingEmailSubject(s), s.getStoreUrl());
-                    } else if (productChanged) {
-                        storeStatusMapper.updateStoreStatusAndDate(s);
-                    }
-                } catch (RuntimeException failure) {
-                    org.slf4j.LoggerFactory.getLogger(getClass()).warn("Package store probe failed package={}", s.getPackageCode(), failure);
+        for (StoreStatus listing : storeStatusMapper.selectStoreStatusList(new StoreStatus())) {
+            if (listing.getStatus() == null || listing.getStatus() == 2) {
+                continue;
+            }
+            try {
+                String probePlatform = only == null ? listing.getPlatform() : appPlatform(listing);
+                if (only == null || only.equals(probePlatform)) {
+                    applyProbeResult(listing, probePlatform, resolveOnline(listing, probePlatform));
                 }
+            } catch (RuntimeException failure) {
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Package store probe failed package={}", listing.getPackageCode(), failure);
             }
         }
+    }
+
+    private void applyProbeResult(StoreStatus listing, String platform, ProbeObservation observed) {
+        if (observed.online() == null) {
+            return;
+        }
+        var result = new StoreStatus();
+        if (observed.productStatus() != null && !observed.productStatus().equals(listing.getProductStatus())) {
+            result.setProductStatus(observed.productStatus());
+        }
+        if (listing.getStatus() == 0 && observed.online()) {
+            result.setStatus(1);
+            result.setSuccessDate(DateUtils.getNowDate());
+        } else if (listing.getStatus() == 1 && !observed.online()) {
+            result.setStatus(2);
+            result.setFailDate(DateUtils.getNowDate());
+            result.setFailReason(observed.reason() == null || observed.reason().isBlank()
+                    ? "商店页面未返回成功状态" : observed.reason());
+        }
+        if (result.getStatus() == null && result.getProductStatus() == null) {
+            return;
+        }
+        if (storeStatusMapper.updateStoreProbeResult(listing, result) == 0 || result.getStatus() == null) {
+            return;
+        }
+        org.slf4j.LoggerFactory.getLogger(getClass()).info("Store transition package={} status={}->{} reason={}",
+                listing.getPackageCode(), listing.getStatus(), result.getStatus(), result.getFailReason());
+        boolean listed = result.getStatus() == 1;
+        boolean ios = "ios".equalsIgnoreCase(platform);
+        String subject = (ios ? "App Store" : "GP") + (listed ? "上架" : "下架");
+        String extraRecipient = listed ? listing.getSuccessEmail() : listing.getFailEmail();
+        var recipients = new StringBuilder(settings.getStoreRecipients());
+        if (extraRecipient != null && !extraRecipient.isEmpty()) {
+            recipients.append(recipients.isEmpty() ? "" : ",").append(extraRecipient);
+        }
+        sendTransitionEmail(recipients.toString(), subject, listing.getStoreUrl());
     }
 
     /** Application management is the platform source. A missing app keeps the store row's own platform. */
@@ -197,13 +197,10 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
             else if (ios != null && android == null) app = ios;
         }
         if (app == null || app.getPlatform() == null || app.getPlatform().isBlank()) return stored;
-        String platform = app.getPlatform().trim().toLowerCase();
-        row.setPlatform(platform);
-        return platform;
+        return app.getPlatform().trim().toLowerCase();
     }
 
-    private ProbeObservation resolveOnline(StoreStatus storeStatus) {
-        String platform = storeStatus.getPlatform();
+    private ProbeObservation resolveOnline(StoreStatus storeStatus, String platform) {
         if (platform == null || platform.isEmpty() || "android".equalsIgnoreCase(platform)) {
             try {
                 StoreProbePort.Result result = probe.getStatus(storeStatus.getStoreUrl());
@@ -238,11 +235,10 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
                     return new ProbeObservation(null, null);
                 }
                 if (resultCount >= 1) {
-                    storeStatus.setProductStatus(preorder(reply.body()) ? "预购" : "已上架");
-                    return new ProbeObservation(true, null);
+                    return new ProbeObservation(true, null, preorder(reply.body()) ? "预购" : "已上架");
                 }
-                storeStatus.setProductStatus(storeStatus.getStatus() != null && storeStatus.getStatus() == 1 ? "已下架" : "待上架");
-                return new ProbeObservation(false, StoreDelistReason.itunesMiss(region));
+                return new ProbeObservation(false, StoreDelistReason.itunesMiss(region),
+                        storeStatus.getStatus() == 1 ? "已下架" : "待上架");
             } catch (RuntimeException failure) {
                 org.slf4j.LoggerFactory.getLogger(getClass()).warn("iOS store probe failed package={}", storeStatus.getPackageCode(), failure);
                 return new ProbeObservation(null, null);
@@ -267,13 +263,6 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
         return Integer.parseInt(matcher.group(1));
     }
 
-    private static String listingEmailSubject(StoreStatus storeStatus) {
-        return "ios".equalsIgnoreCase(storeStatus.getPlatform()) ? "App Store上架" : "GP上架";
-    }
-
-    private static String delistingEmailSubject(StoreStatus storeStatus) {
-        return "ios".equalsIgnoreCase(storeStatus.getPlatform()) ? "App Store下架" : "GP下架";
-    }
     private void sendTransitionEmail(String recipients, String subject, String body) {
         try {
             mail.sendEmail(recipients, subject, body);

@@ -37,15 +37,6 @@ public interface IStoreStatusService
     public int insertStoreStatus(StoreStatus storeStatus);
 
     /**
-     * 修改包统计
-     *
-     * @param storeStatus 包状态
-     * @return 结果
-     */
-    public int updateStoreStatusAndDate(StoreStatus storeStatus);
-
-
-    /**
      * 批量删除包状态
      *
      * @param ids 需要删除的包状态主键集合

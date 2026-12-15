@@ -164,23 +164,29 @@
         where id = #{id}
     </update>
 
-    <update id="updateStoreStatusAndDate" parameterType="org.jeecg.modules.packagemanagement.domain.store.StoreStatus">
+    <update id="updateStoreProbeResult">
         update pkg_store_status
-        <trim prefix="SET" suffixOverrides=",">
-            <if test="packageCode != null">package_code = #{packageCode},</if>
-            <if test="platform != null">platform = #{platform},</if>
-            <if test="appleAppId != null">apple_app_id = #{appleAppId},</if>
-            <if test="storeRegion != null">store_region = #{storeRegion},</if>
-            <if test="status != null">status = #{status},</if>
-            <if test="productStatus != null">product_status = #{productStatus},</if>
-            <if test="storeUrl != null">store_url = #{storeUrl},</if>
-            <if test="successDate != null">success_date = #{successDate},</if>
-            <if test="failDate != null">fail_date = #{failDate},</if>
-            <if test="failReason != null">fail_reason = #{failReason},</if>
-            <if test="successEmail != null">success_email = #{successEmail},</if>
-            <if test="failEmail != null">fail_email = #{failEmail},</if>
-        </trim>
-        where id = #{id}
+        <set>
+            <if test="result.status != null">status = #{result.status},</if>
+            <if test="result.productStatus != null">product_status = #{result.productStatus},</if>
+            <if test="result.successDate != null">success_date = #{result.successDate},</if>
+            <if test="result.failDate != null">fail_date = #{result.failDate},</if>
+            <if test="result.failReason != null">fail_reason = #{result.failReason},</if>
+        </set>
+        where id = #{listing.id}
+          and (platform = #{listing.platform,jdbcType=VARCHAR}
+               or (platform is null and #{listing.platform,jdbcType=VARCHAR} is null))
+          and (package_code = #{listing.packageCode,jdbcType=VARCHAR}
+               or (package_code is null and #{listing.packageCode,jdbcType=VARCHAR} is null))
+          and (apple_app_id = #{listing.appleAppId,jdbcType=VARCHAR}
+               or (apple_app_id is null and #{listing.appleAppId,jdbcType=VARCHAR} is null))
+          and (store_region = #{listing.storeRegion,jdbcType=VARCHAR}
+               or (store_region is null and #{listing.storeRegion,jdbcType=VARCHAR} is null))
+          and (store_url = #{listing.storeUrl,jdbcType=VARCHAR}
+               or (store_url is null and #{listing.storeUrl,jdbcType=VARCHAR} is null))
+          and status = #{listing.status}
+          and (product_status = #{listing.productStatus,jdbcType=VARCHAR}
+               or (product_status is null and #{listing.productStatus,jdbcType=VARCHAR} is null))
     </update>
 
     <update id="updateStoreStatus" parameterType="org.jeecg.modules.packagemanagement.domain.store.StoreStatus">

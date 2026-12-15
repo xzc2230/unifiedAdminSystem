@@ -21,6 +21,32 @@ import static org.mockito.Mockito.*;
 class StoreProbeTest {
 
     @Test
+    void rejectedProbeResultDoesNotSendDelistingEmail() {
+        var mapper = mock(StoreStatusMapper.class);
+        var http = mock(HttpPort.class);
+        var mail = mock(MailPort.class);
+        var service = new StoreStatusServiceImpl();
+        PackageBusinessTest.inject(service, "storeStatusMapper", mapper);
+        PackageBusinessTest.inject(service, "http", http);
+        PackageBusinessTest.inject(service, "mail", mail);
+        PackageBusinessTest.inject(service, "settings", new PackageManagementProperties());
+        var ios = new StoreStatus();
+        ios.setId(9L);
+        ios.setStatus(1);
+        ios.setPlatform("ios");
+        ios.setAppleAppId("123456");
+        ios.setStoreRegion("cn");
+        when(mapper.selectStoreStatusList(any())).thenReturn(List.of(ios));
+        when(http.exchange(eq("GET"), anyString(), isNull(), anyMap()))
+                .thenReturn(new HttpPort.Reply(200, "{\"resultCount\":0}"));
+
+        service.getStatus("ios");
+
+        verify(mapper).updateStoreProbeResult(same(ios), argThat(result -> result.getStatus() == 2));
+        verifyNoInteractions(mail);
+    }
+
+    @Test
     void iosLookupResultCountDecidesListingAndNetworkFailureKeepsStatus() {
         var mapper = mock(StoreStatusMapper.class);
         var probe = mock(StoreProbePort.class);
@@ -39,11 +65,12 @@ class StoreProbeTest {
         ios.setStoreRegion("cn");
         ios.setStoreUrl("https://apps.apple.com/cn/app/id123456");
         when(mapper.selectStoreStatusList(any())).thenReturn(List.of(ios));
+        when(mapper.updateStoreProbeResult(any(), any())).thenReturn(1);
         when(http.exchange(eq("GET"), eq("https://itunes.apple.com/lookup?id=123456&country=cn"), isNull(), argThat(headers -> headers != null && "Mozilla/5.0".equals(headers.get("User-Agent")))))
                 .thenReturn(new HttpPort.Reply(200, "{\"resultCount\":1}"));
         service.getStatus();
-        assertEquals(1, ios.getStatus());
-        assertEquals("已上架", ios.getProductStatus());
+        verify(mapper).updateStoreProbeResult(same(ios), argThat(result ->
+                result.getStatus() == 1 && "已上架".equals(result.getProductStatus())));
         verify(mail).sendEmail(anyString(), eq("App Store上架"), eq(ios.getStoreUrl()));
         verifyNoInteractions(probe);
     }
@@ -72,12 +99,13 @@ class StoreProbeTest {
         android.setPackageCode("com.follow");
         android.setStoreUrl("https://play.google.com/store/apps/details?id=com.follow");
         when(mapper.selectStoreStatusList(any())).thenReturn(List.of(ios, android));
+        when(mapper.updateStoreProbeResult(any(), any())).thenReturn(1);
         when(http.exchange(eq("GET"), eq("https://itunes.apple.com/lookup?id=123456&country=cn"), isNull(), argThat(headers -> headers != null && "Mozilla/5.0".equals(headers.get("User-Agent")))))
                 .thenThrow(new RuntimeException("network down"));
         when(probe.getStatus(android.getStoreUrl())).thenReturn(StoreProbePort.Result.listed());
         service.getStatus();
         assertEquals(0, ios.getStatus());
-        assertEquals(1, android.getStatus());
+        verify(mapper).updateStoreProbeResult(same(android), argThat(result -> result.getStatus() == 1));
         verify(probe).getStatus(android.getStoreUrl());
         verify(mail).sendEmail(anyString(), eq("GP上架"), eq(android.getStoreUrl()));
         verify(probe, never()).getStatus(ios.getStoreUrl());
@@ -102,12 +130,12 @@ class StoreProbeTest {
         ios.setStoreRegion("cn");
         ios.setStoreUrl("https://apps.apple.com/cn/app/id123456");
         when(mapper.selectStoreStatusList(any())).thenReturn(List.of(ios));
+        when(mapper.updateStoreProbeResult(any(), any())).thenReturn(1);
         when(http.exchange(eq("GET"), eq("https://itunes.apple.com/lookup?id=123456&country=cn"), isNull(), argThat(headers -> headers != null && "Mozilla/5.0".equals(headers.get("User-Agent")))))
                 .thenReturn(new HttpPort.Reply(200, "{\"resultCount\":0}"));
         service.getStatus();
-        assertEquals(2, ios.getStatus());
-        assertEquals("iTunes lookup resultCount=0, country=cn", ios.getFailReason());
-        verify(mapper).updateStoreStatusAndDate(argThat(row -> "iTunes lookup resultCount=0, country=cn".equals(row.getFailReason())));
+        verify(mapper).updateStoreProbeResult(same(ios), argThat(result -> result.getStatus() == 2
+                && "iTunes lookup resultCount=0, country=cn".equals(result.getFailReason())));
         verify(mail).sendEmail(anyString(), eq("App Store下架"), eq(ios.getStoreUrl()));
         verifyNoInteractions(probe);
     }
@@ -133,7 +161,7 @@ class StoreProbeTest {
         assertEquals(1, android.getStatus());
         assertNull(android.getFailDate());
         assertNull(android.getFailReason());
-        verify(mapper, never()).updateStoreStatusAndDate(any());
+        verify(mapper, never()).updateStoreProbeResult(any(), any());
         verifyNoInteractions(mail);
     }
 
@@ -191,6 +219,7 @@ class StoreProbeTest {
         androidApp.setPlatform("android");
         androidApp.setPackageCode("com.android");
         when(mapper.selectStoreStatusList(any())).thenReturn(List.of(ios, android));
+        when(mapper.updateStoreProbeResult(any(), any())).thenReturn(1);
         when(apps.selectAppManagerByPlatformAndPackage("android", "com.ios")).thenReturn(null);
         when(apps.selectAppManagerByPlatformAndPackage("ios", "com.ios")).thenReturn(iosApp);
         when(apps.selectAppManagerByPlatformAndPackage("android", "com.android")).thenReturn(androidApp);
@@ -198,11 +227,12 @@ class StoreProbeTest {
                 .thenReturn(new HttpPort.Reply(200, "{\"resultCount\":1}"));
         when(probe.getStatus(android.getStoreUrl())).thenReturn(StoreProbePort.Result.listed());
         service.getStatus("ios");
-        assertEquals(1, ios.getStatus());
-        assertEquals(0, android.getStatus());
+        verify(mapper).updateStoreProbeResult(same(ios), argThat(result -> result.getStatus() == 1));
+        verify(mapper, never()).updateStoreProbeResult(same(android), any());
+        assertNull(ios.getPlatform());
         verify(probe, never()).getStatus(anyString());
         service.getStatus("android");
-        assertEquals(1, android.getStatus());
+        verify(mapper).updateStoreProbeResult(same(android), argThat(result -> result.getStatus() == 1));
         verify(http, times(1)).exchange(anyString(), anyString(), any(), argThat(headers -> headers != null && "Mozilla/5.0".equals(headers.get("User-Agent"))));
     }
 }
