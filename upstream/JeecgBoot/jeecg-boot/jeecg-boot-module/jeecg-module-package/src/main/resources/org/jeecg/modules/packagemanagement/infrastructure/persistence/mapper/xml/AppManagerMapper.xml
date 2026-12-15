@@ -79,6 +79,8 @@
             <if test="createDate != null ">and create_date = #{createDate}</if>
             <if test="mark != null  and mark != ''">and mark = #{mark}</if>
             <if test="packageCode != null  and packageCode != ''">and package_code like concat('%', #{packageCode}, '%')</if>
+            <if test="platform != null and platform != ''">and platform = #{platform}</if>
+            <if test="appleAppId != null and appleAppId.trim() != ''">and apple_app_id = trim(#{appleAppId})</if>
             <if test="status != null ">and status = #{status}</if>
             <if test="updateDate != null ">and update_date = #{updateDate}</if>
             <if test="url != null  and url != ''">and url = #{url}</if>

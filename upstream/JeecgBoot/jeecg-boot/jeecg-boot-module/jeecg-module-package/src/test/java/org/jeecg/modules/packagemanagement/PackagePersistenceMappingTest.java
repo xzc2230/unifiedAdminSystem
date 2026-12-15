@@ -116,6 +116,34 @@ class PackagePersistenceMappingTest {
     }
 
     @Test
+    void appListCanFilterByPlatformAndExactAppleIdIndependently() throws Exception {
+        AppManager filter = new AppManager();
+        filter.setPlatform("");
+        filter.setAppleAppId(" ");
+        assertTrue(listSql("AppManager", "selectAppManagerList", filter)
+                .endsWith("from pkg_app_manager order by create_date desc, id desc"));
+
+        for (String platform : List.of("ios", "android")) {
+            filter.setPlatform(platform);
+            String sql = listSql("AppManager", "selectAppManagerList", filter);
+            assertTrue(sql.contains("where platform = ?"), sql);
+            assertFalse(sql.contains("apple_app_id ="), sql);
+        }
+
+        filter.setPlatform(null);
+        filter.setAppleAppId(" 123456 ");
+        String sql = listSql("AppManager", "selectAppManagerList", filter);
+        assertTrue(sql.contains("where apple_app_id = trim(?)"), sql);
+        assertFalse(sql.contains("platform ="), sql);
+
+        filter.setPlatform("ios");
+        filter.setPackageCode("com.test");
+        sql = listSql("AppManager", "selectAppManagerList", filter);
+        assertTrue(sql.contains("where package_code like concat('%', ?, '%')"
+                + " and platform = ? and apple_app_id = trim(?)"), sql);
+    }
+
+    @Test
     void iosUpdatePersistsAnExplicitlyClearedAppleId() throws Exception {
         AppManager app = new AppManager();
         app.setId(17L);

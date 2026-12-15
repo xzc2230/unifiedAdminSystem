@@ -180,7 +180,10 @@ test('app editor offers android and ios store fields', () => {
     const code = definitions.apps.fields.find((field) => field.key === 'applicationCode');
     assert.equal(code.label, '默认编码');
     assert.equal(code.readonly, true);
-    assert.deepEqual(definitions.apps.filters, ['packageCode']);
+    assert.deepEqual(definitions.apps.filters, ['packageCode', 'platform', 'appleAppId']);
+    assert.deepEqual(definitions.apps.fields.find(({key}) => key === 'platform').options, [
+      {value:'android',label:'安卓'}, {value:'ios',label:'iOS'},
+    ]);
     assert.equal(definitions.apps.columns.includes('id'), false);
     assert.deepEqual(definitions.apps.columns.slice(0, 3), ['appName', 'platform', 'appleAppId']);
     assert.deepEqual(definitions.apps.fields.find((field) => field.key === 'blockedProviders').options.map((option) => option.value), ['google','apple','meta','facebook','tiktok']);
@@ -192,6 +195,8 @@ test('app editor offers android and ios store fields', () => {
     }
     assert.deepEqual(definitions.store.filters, ['packageCode', 'status', 'appleAppId']);
     const page = fs.readFileSync(path.join(root, 'src/views/packagemanagement/components/PackagePage.vue'), 'utf8');
+    assert.match(page, /appPlatform\?\{allowClear:true,placeholder:'全部',options:f\?\.options\}/);
+    assert.match(page, /storeStatus\|\|appPlatform\?'Select':'Input'/);
     assert.match(page, /mode:'multiple'/);
     assert.match(page, /\{value:0,label:'待上架'\}/);
     assert.match(page, /\{value:1,label:'已上架'\}/);
@@ -206,7 +211,7 @@ test('app editor offers android and ios store fields', () => {
     assert.match(page, /v-if="definition\.domain !== 'apps'" v-auth="permission\('query'\)" @click="showDetail\(record\)">详情/);
     assert.match(page, /function appleIdText\(record:Record<string,any>, text:any\)\{if\(record\?\.platform!=='ios'\)return '';/);
     assert.match(page, /function appSwitchLabel\(key:string, text:any\)\{if\(text==null \|\| text===''\) return '关闭';/);
-    assert.match(page, /hoverFields:Record<string,string\[\]>=\{apps:\['url','mark'\],store:\['storeUrl'\],'request-logs':\['reqPath','reqParams','errorMsg'\]\}/);
+    assert.match(page, /hoverFields:Record<string,string\[\]>=\{apps:\['url','mark'\],store:\['storeUrl','failReason'\],'request-logs':\['reqPath','reqParams','errorMsg'\]\}/);
     assert.match(page, /whetherRestrict:0,whetherUs:0/);
     assert.doesNotMatch(page, /appleAppId'" class="apple-id">\{\{ text \|\| '—'/);
     assert.match(page, /https:\/\/apps\.apple\.com\/\$\{region\}\/app\/id\$\{appleId\}/);
