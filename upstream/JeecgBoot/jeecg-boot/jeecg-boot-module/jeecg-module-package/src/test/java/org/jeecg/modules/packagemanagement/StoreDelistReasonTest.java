@@ -59,6 +59,19 @@ class StoreDelistReasonTest {
     }
 
     @Test
+    void http500LeavesStatusUnchangedAndTheNextProbeCanConfirm404() {
+        HttpPort http = mock(HttpPort.class);
+        when(http.exchange(anyString(), anyString(), isNull(), anyMap()))
+                .thenReturn(new HttpPort.Reply(500, "<title>Error 500 (Server Error)!!1</title>"))
+                .thenReturn(new HttpPort.Reply(404, "We're sorry, the requested URL was not found on this server."));
+        var probe = new PlayStoreProbe(http);
+        String url = "https://play.google.com/store/apps/details?id=com.missing";
+        assertNull(probe.getStatus(url));
+        assertFalse(probe.getStatus(url).online());
+        verify(http, times(2)).exchange(anyString(), anyString(), isNull(), anyMap());
+    }
+
+    @Test
     void http503RetryThatSucceedsStaysListed() {
         HttpPort http = mock(HttpPort.class);
         when(http.exchange(anyString(), anyString(), isNull(), anyMap()))

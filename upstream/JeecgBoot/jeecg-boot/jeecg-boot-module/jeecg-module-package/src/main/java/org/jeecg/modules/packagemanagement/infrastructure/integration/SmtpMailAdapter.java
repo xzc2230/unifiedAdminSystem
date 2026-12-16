@@ -19,6 +19,7 @@ public class SmtpMailAdapter implements MailPort  {
             p.setProperty("mail.smtp.starttls.enable",String.valueOf(settings.isSmtpStartTls()));
             p.setProperty("mail.smtp.connectiontimeout","30000");
             p.setProperty("mail.smtp.timeout","30000");
+            p.setProperty("mail.smtp.writetimeout","30000");
             Session session=Session.getInstance(p,new Authenticator() {
                 protected PasswordAuthentication getPasswordAuthentication() {
                     return new PasswordAuthentication(settings.getSmtpUser(),settings.getSmtpPassword());

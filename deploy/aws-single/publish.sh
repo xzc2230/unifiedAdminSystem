@@ -2,7 +2,7 @@
 # Copy artifacts built on this server and publish one versioned release.
 set -euo pipefail
 umask 022
-repo=${1:-/opt/src/unifiedAdminSystem}
+repo=$(cd "${1:-/opt/src/unifiedAdminSystem}" && pwd)
 app=/opt/unifiedAdminSystem
 test "$(id -u)" = 0
 test -f "$app/application.env"
@@ -14,6 +14,7 @@ frontend="$repo/upstream/JeecgBoot/jeecgboot-vue3/dist"
 test -f "$jar"
 test -f "$frontend/index.html"
 test -f "$frontend/_app.config.js"
+test -f "$repo/deploy/package-api/store-listing-notifications.sql"
 install -d -m 755 "$dest/backend" "$dest/frontend"
 install -m 644 "$jar" "$dest/backend/jeecg.jar"
 cp -a "$frontend/." "$dest/frontend/"
@@ -40,6 +41,24 @@ printf '%s\n' "$revision" > "$dest/GIT_REVISION"
 date -u +%FT%TZ > "$dest/BUILT_AT"
 (cd "$dest" && find backend frontend site-router -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS > /dev/null)
 cd "$app"
+mysql_package() {
+    docker compose --project-directory /opt/middleware exec -T mysql sh -c \
+        'MYSQL_PWD="$(cat /run/secrets/mysql_root_password)" exec mysql -uroot "$@"' sh "$@"
+}
+if test "$(mysql_package -Nse 'SELECT @@GLOBAL.read_only')" != 0; then
+    printf 'Store listing migration requires the writable MySQL instance.\n' >&2
+    exit 1
+fi
+running_backend=$(docker compose ps -q --status running backend)
+if test -n "$running_backend"; then
+    docker compose stop backend
+fi
+if ! mysql_package --default-character-set=utf8mb4 jeecg-boot < "$repo/deploy/package-api/store-listing-notifications.sql"; then
+    if test -n "$running_backend"; then
+        docker compose start backend
+    fi
+    exit 1
+fi
 if test -L current; then
     readlink current > PREVIOUS_RELEASE
 fi

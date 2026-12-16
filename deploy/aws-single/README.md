@@ -59,7 +59,7 @@ sudo python3 deploy/aws-single/verify.py
 
 `publish.sh` 将服务器上的 JAR 和完整 dist 复制到 `/opt/unifiedAdminSystem/releases`，生成校验文件，切换 current，执行 `nginx -t`，再通过 Compose 重建并等待健康。运行镜像拉取并验收后写入 `.env` 的不可变摘要。前端上游 postBuild 不读取 `.env.production.local`，所以发布脚本还会修改专门用于部署配置的 `_app.config.js`，验证公网 API URL 并关闭微前端模式。
 
-发布涉及短时中断。发布前备份数据库、配置和上传文件。脚本不会自动执行增量数据库迁移；后续迁移需单独审核和执行。`PREVIOUS_RELEASE` 记录上一 current 目标；应用回滚需同时核对数据库兼容性，不能直接恢复旧数据库覆盖新数据。
+发布涉及短时中断。发布前备份数据库、配置和上传文件。`publish.sh` 会停止旧后端，并在启动新版前对可写 MySQL 执行 `deploy/package-api/store-listing-notifications.sql`，同步 iOS Apple ID、创建下架邮件重试表并恢复曾因 HTTP 5xx 误下架的安卓记录。其他增量迁移仍需单独执行。`PREVIOUS_RELEASE` 记录上一 current 目标；应用回滚需同时核对数据库兼容性，不能直接恢复旧数据库覆盖新数据。
 
 ## 运行检查
 

@@ -6,6 +6,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.jeecg.modules.packagemanagement.application.apps.impl.AppManagerServiceImpl;
 import org.jeecg.modules.packagemanagement.application.statistics.impl.AppStatisticsServiceImpl;
 import org.jeecg.modules.packagemanagement.application.store.impl.StoreStatusServiceImpl;
+import org.jeecg.modules.packagemanagement.application.store.StoreDelistMailService;
 import org.jeecg.modules.packagemanagement.application.pwa.impl.AppPwaServiceImpl;
 import org.jeecg.modules.packagemanagement.application.port.*;
 import org.jeecg.modules.packagemanagement.config.*;
@@ -31,6 +32,13 @@ class PackageBusinessTest {
   verify(mail).sendEmail(anyString(),eq("GP上架"),eq("two"));
  }
  static void inject(Object bean,String field,Object value){ReflectionTestUtils.setField(bean,field,value);}
+ static StoreDelistMailService captureDelistMail(StoreStatusServiceImpl service) {
+  var queue=mock(StoreDelistMailService.class);
+  when(queue.recordTransition(any(),anyString(),any())).thenAnswer(invocation ->
+          invocation.<java.util.function.IntSupplier>getArgument(2).getAsInt());
+  inject(service,"delistMail",queue);
+  return queue;
+ }
  @Test void duplicatePackageHasNoStoreSideEffectAndPublicLookupNeedsNoLogin(){
   var mapper=mock(AppManagerMapper.class);var stores=mock(StoreStatusMapper.class);var service=new AppManagerServiceImpl();inject(service,"appManagerMapper",mapper);inject(service,"storeStatusMapper",stores);
   AppManager app=new AppManager();app.setPackageCode("com.test");app.setUserId(1L);when(mapper.selectAppManagerByPackageName("com.test")).thenReturn(app);when(mapper.selectAppManagerByPlatformAndPackage("android","com.test")).thenReturn(app);
@@ -50,6 +58,7 @@ class PackageBusinessTest {
  @Test void storeOnlyTransitionsZeroToOneAndOneToTwoWithEmails(){
   var mapper=mock(StoreStatusMapper.class);var probe=mock(StoreProbePort.class);var mail=mock(MailPort.class);var service=new StoreStatusServiceImpl();inject(service,"storeStatusMapper",mapper);inject(service,"probe",probe);inject(service,"mail",mail);PackageManagementProperties config=new PackageManagementProperties();config.setStoreRecipients("ops@example.invalid");inject(service,"settings",config);
   StoreStatus up=new StoreStatus();up.setStatus(0);up.setStoreUrl("up");up.setSuccessEmail("up@example.invalid");StoreStatus down=new StoreStatus();down.setStatus(1);down.setStoreUrl("down");StoreStatus gone=new StoreStatus();gone.setStatus(2);gone.setStoreUrl("gone");when(mapper.selectStoreStatusList(any())).thenReturn(List.of(up,down,gone));when(probe.getStatus("up")).thenReturn(StoreProbePort.Result.listed());when(probe.getStatus("down")).thenReturn(StoreProbePort.Result.delisted("HTTP 404 We're sorry, the requested URL was not found on this server."));
+  var queue=captureDelistMail(service);
   when(mapper.updateStoreProbeResult(any(),any())).thenReturn(1);
   service.getStatus();
   verify(mapper).updateStoreProbeResult(same(up),argThat(result -> result.getStatus()==1 && result.getSuccessDate()!=null));
@@ -58,7 +67,8 @@ class PackageBusinessTest {
   verify(mapper,times(2)).updateStoreProbeResult(any(),any());
   verify(probe,never()).getStatus("gone");
   verify(mail).sendEmail("ops@example.invalid,up@example.invalid","GP上架","up");
-  verify(mail).sendEmail("ops@example.invalid","GP下架","down");
+  verify(queue).recordTransition(same(down),eq("GP下架"),any());
+  verify(mail,never()).sendEmail(anyString(),eq("GP下架"),anyString());
  }
  @Test void pwaCreatesKeysLinkAndNestedReviewsThenUpdateRetainsKeys(){
   var mapper=mock(AppPwaMapper.class);var reviews=mock(ReviewsRecordMapper.class);var gateway=mock(PwaGateway.class);var snowflake=mock(PackageSnowflake.class);var service=new AppPwaServiceImpl();inject(service,"appPwaMapper",mapper);inject(service,"reviewsRecordMapper",reviews);inject(service,"gateway",gateway);inject(service,"snowflake",snowflake);inject(service,"settings",new PackageManagementProperties());

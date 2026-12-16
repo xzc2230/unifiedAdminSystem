@@ -142,6 +142,7 @@ class PackagePersistenceMySqlIntegrationTest {
             var probe = executor.submit(() -> {
                 try (SqlSession job = factory.openSession(true)) {
                     var service = new StoreStatusServiceImpl();
+                    PackageBusinessTest.captureDelistMail(service);
                     PackageBusinessTest.inject(service, "storeStatusMapper", job.getMapper(StoreStatusMapper.class));
                     PackageBusinessTest.inject(service, "http", http);
                     PackageBusinessTest.inject(service, "mail", mail);

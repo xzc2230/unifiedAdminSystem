@@ -26,6 +26,7 @@ class StoreProbeTest {
         var http = mock(HttpPort.class);
         var mail = mock(MailPort.class);
         var service = new StoreStatusServiceImpl();
+        PackageBusinessTest.captureDelistMail(service);
         PackageBusinessTest.inject(service, "storeStatusMapper", mapper);
         PackageBusinessTest.inject(service, "http", http);
         PackageBusinessTest.inject(service, "mail", mail);
@@ -112,12 +113,13 @@ class StoreProbeTest {
     }
 
     @Test
-    void iosDelistingSendsAppStoreOfflineEmail() {
+    void iosDelistingQueuesAppStoreOfflineEmail() {
         var mapper = mock(StoreStatusMapper.class);
         var probe = mock(StoreProbePort.class);
         var http = mock(HttpPort.class);
         var mail = mock(MailPort.class);
         var service = new StoreStatusServiceImpl();
+        var queue = PackageBusinessTest.captureDelistMail(service);
         PackageBusinessTest.inject(service, "storeStatusMapper", mapper);
         PackageBusinessTest.inject(service, "probe", probe);
         PackageBusinessTest.inject(service, "http", http);
@@ -136,7 +138,8 @@ class StoreProbeTest {
         service.getStatus();
         verify(mapper).updateStoreProbeResult(same(ios), argThat(result -> result.getStatus() == 2
                 && "iTunes lookup resultCount=0, country=cn".equals(result.getFailReason())));
-        verify(mail).sendEmail(anyString(), eq("App Store下架"), eq(ios.getStoreUrl()));
+        verify(queue).recordTransition(same(ios), eq("App Store下架"), any());
+        verifyNoInteractions(mail);
         verifyNoInteractions(probe);
     }
 

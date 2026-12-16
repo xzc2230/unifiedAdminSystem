@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/** Google Play lookup. A 503 is a temporary frontend error, so it is retried once and never stored as 已下架. */
+/** Google Play lookup. A 503 receives one immediate retry before the next scheduled scan. */
 public final class PlayStoreProbe implements StoreProbePort {
     public static final long RETRY_DELAY_MILLIS = 60_000L;
     private static final Logger log = LoggerFactory.getLogger("package.store.probe");
@@ -40,10 +40,10 @@ public final class PlayStoreProbe implements StoreProbePort {
                 return null;
             }
             reply = fetch(url);
-            if (reply.status() == 503) {
-                log.warn("Play probe still HTTP 503 after retry, status unchanged url={}", url);
-                return null;
-            }
+        }
+        if (reply.status() >= 500 && reply.status() < 600) {
+            log.warn("Play probe HTTP {}, deferring to the next scheduled scan url={}", reply.status(), url);
+            return null;
         }
         return reply.success()
                 ? Result.listed()

@@ -8,6 +8,7 @@ import org.jeecg.modules.packagemanagement.infrastructure.persistence.mapper.Sto
 import org.jeecg.modules.packagemanagement.application.port.StoreProbePort;
 import org.jeecg.modules.packagemanagement.application.store.IStoreStatusService;
 import org.jeecg.modules.packagemanagement.application.store.StoreDelistReason;
+import org.jeecg.modules.packagemanagement.application.store.StoreDelistMailService;
 import org.jeecg.modules.packagemanagement.application.store.StoreStatusQuery;
 
 
@@ -48,6 +49,8 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
     private StoreStatusMapper storeStatusMapper;
     @Autowired
     private AppManagerMapper appManagerMapper;
+    @Autowired
+    private StoreDelistMailService delistMail;
 
     /**
      * 查询包状态
@@ -168,15 +171,22 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
         if (result.getStatus() == null && result.getProductStatus() == null) {
             return;
         }
-        if (storeStatusMapper.updateStoreProbeResult(listing, result) == 0 || result.getStatus() == null) {
+        boolean delisted = Integer.valueOf(2).equals(result.getStatus());
+        String storeName = "ios".equalsIgnoreCase(platform) ? "App Store" : "GP";
+        int updated = delisted
+                ? delistMail.recordTransition(listing, storeName + "下架",
+                        () -> storeStatusMapper.updateStoreProbeResult(listing, result))
+                : storeStatusMapper.updateStoreProbeResult(listing, result);
+        if (updated == 0 || result.getStatus() == null) {
             return;
         }
         org.slf4j.LoggerFactory.getLogger(getClass()).info("Store transition package={} status={}->{} reason={}",
                 listing.getPackageCode(), listing.getStatus(), result.getStatus(), result.getFailReason());
-        boolean listed = result.getStatus() == 1;
-        boolean ios = "ios".equalsIgnoreCase(platform);
-        String subject = (ios ? "App Store" : "GP") + (listed ? "上架" : "下架");
-        String extraRecipient = listed ? listing.getSuccessEmail() : listing.getFailEmail();
+        if (delisted) {
+            return;
+        }
+        String subject = storeName + "上架";
+        String extraRecipient = listing.getSuccessEmail();
         var recipients = new StringBuilder(settings.getStoreRecipients());
         if (extraRecipient != null && !extraRecipient.isEmpty()) {
             recipients.append(recipients.isEmpty() ? "" : ",").append(extraRecipient);
