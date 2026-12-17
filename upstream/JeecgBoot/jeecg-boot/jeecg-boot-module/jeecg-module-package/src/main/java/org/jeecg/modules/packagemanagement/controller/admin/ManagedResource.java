@@ -21,6 +21,7 @@ public final class ManagedResource<T> {
     private final ToIntFunction<Long[]> remove;
     private final BiConsumer<T,PackageActor> owner;
     private final List<String> editable;
+    private List<String> creatable;
     private final Map<String,String> columns;
     private final PackageAccess access;
     private final TransactionTemplate tx;
@@ -31,6 +32,12 @@ public final class ManagedResource<T> {
     private Consumer<T> redactor=value->{};
     private BiConsumer<T,PackageActor> createdOwner;
     public ManagedResource<T> createdOwner(BiConsumer<T,PackageActor> claim){this.createdOwner=claim;return this;}
+    public ManagedResource<T> alsoCreatable(String... properties) {
+        var fields = new ArrayList<>(creatable);
+        fields.addAll(List.of(properties));
+        creatable = List.copyOf(fields);
+        return this;
+    }
     public ManagedResource<T> lifecycle(Lifecycle<T> hook){this.lifecycle=hook;return this;}
     public ManagedResource<T> redact(Consumer<T> hook){this.redactor=hook;return this;}
 
@@ -40,7 +47,7 @@ public final class ManagedResource<T> {
             Map<String,String> columns,PackageAccess access,TransactionTemplate tx) {
         this.table=table; this.type=type; this.id=id; this.list=list; this.find=find;
         this.insert=insert; this.update=update; this.remove=remove; this.owner=owner;
-        this.editable=editable; this.columns=columns; this.access=access; this.tx=tx;
+        this.editable=editable; this.creatable=editable; this.columns=columns; this.access=access; this.tx=tx;
     }
     public Class<T> type(){return type;}
     public String table(){return table;}
@@ -61,7 +68,7 @@ public final class ManagedResource<T> {
     }
     public T add(PackageActor actor,T submitted) {
         return tx.execute(status->{
-            T fresh=fresh(); copyAllowed(submitted,fresh);
+            T fresh=fresh(); copyAllowed(submitted,fresh,creatable);
             owner.accept(fresh,actor);
             Runnable after=lifecycle.prepare(actor,fresh,null);
             if(insert.applyAsInt(fresh)<=0 || id.apply(fresh)==null)
@@ -85,7 +92,7 @@ public final class ManagedResource<T> {
             validator.accept(submitted,existing);
             T previous=fresh();
             org.springframework.beans.BeanUtils.copyProperties(existing,previous);
-            copyAllowed(submitted,existing);
+            copyAllowed(submitted,existing,editable);
             Runnable after=lifecycle.prepare(actor,existing,previous);
             if(update.applyAsInt(existing)<=0) throw new PackageFailure(400,"修改失败");
             after.run();
@@ -114,9 +121,9 @@ public final class ManagedResource<T> {
         for(T row:rows)if(row instanceof org.jeecg.modules.packagemanagement.domain.app.AppManager app)
             app.setCanManage(owned.contains(app.getId()));
     }
-    private void copyAllowed(T from,T to) {
+    private void copyAllowed(T from,T to,List<String> properties) {
         BeanWrapperImpl source=new BeanWrapperImpl(from), destination=new BeanWrapperImpl(to);
-        for(String property:editable) if(source.isReadableProperty(property)&&destination.isWritableProperty(property)
+        for(String property:properties) if(source.isReadableProperty(property)&&destination.isWritableProperty(property)
                 &&source.getPropertyValue(property)!=null)
             destination.setPropertyValue(property,source.getPropertyValue(property));
     }

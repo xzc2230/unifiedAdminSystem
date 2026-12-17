@@ -3,7 +3,9 @@ package org.jeecg.modules.packagemanagement.controller.admin;
 import java.util.*;
 import org.jeecg.modules.packagemanagement.application.apps.IAppManagerService;
 import org.jeecg.modules.packagemanagement.application.pwa.IAppPwaService;
+import org.jeecg.modules.packagemanagement.application.store.StoreListing;
 import org.jeecg.modules.packagemanagement.domain.pwa.AppPwa;
+import org.jeecg.modules.packagemanagement.domain.store.StoreStatus;
 import org.jeecg.modules.packagemanagement.domain.system.ReviewsRecord;
 import org.jeecg.modules.packagemanagement.exception.PackageFailure;
 import org.jeecg.modules.packagemanagement.infrastructure.identity.*;
@@ -64,6 +66,16 @@ public class PackageResourcePolicy {
         access.lockRows(actor,"pkg_pwa",List.of(matches.get(0).getId()));
     }
     private Runnable prepare(PackageActor actor,String table,Object value,Object old) {
+        if (value instanceof StoreStatus listing && old == null) {
+            String code = listing.getPackageCode();
+            if (code == null || code.isBlank()) throw new PackageFailure(400, "包标识不能为空");
+            listing.setPackageCode(code.trim());
+            String platform = StoreListing.normalizePlatform(listing.getPlatform());
+            var app = apps.selectAppManagerByPlatformAndPackage(platform, listing.getPackageCode());
+            if (app == null) throw new PackageFailure(400, "所选平台的关联应用包不存在");
+            access.lockRows(actor, "pkg_app_manager", List.of(app.getId()));
+            return () -> {};
+        }
         String packageField=switch(table) {
             case "pkg_store_status","pkg_app_statistics"->"packageCode";
             case "pkg_event_config"->"packageId";

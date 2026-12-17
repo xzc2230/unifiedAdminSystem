@@ -2,6 +2,7 @@ package org.jeecg.modules.packagemanagement;
 
 import java.sql.Connection;
 import java.sql.Types;
+import java.util.List;
 import java.util.Set;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.Environment;
@@ -17,6 +18,8 @@ import org.jeecg.modules.packagemanagement.application.store.IStoreStatusService
 import org.jeecg.modules.packagemanagement.controller.admin.*;
 import org.jeecg.modules.packagemanagement.domain.app.AppManager;
 import org.jeecg.modules.packagemanagement.domain.statistics.AppStatistics;
+import org.jeecg.modules.packagemanagement.domain.store.StoreStatus;
+import org.jeecg.modules.packagemanagement.exception.PackageFailure;
 import org.jeecg.modules.packagemanagement.infrastructure.identity.*;
 import org.jeecg.modules.packagemanagement.infrastructure.persistence.mapper.AppStatisticsMapper;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,48 @@ import static org.mockito.Mockito.*;
 
 class PackageBusinessIdentityLongIdTest {
     private static final long BUSINESS_ID = 1_000_000_000_000L;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void registryPassesStoreCreationFieldsOnlyAfterAuthorizingTheSelectedPlatform() {
+        var actor = new PackageActor(1000, "owner", BUSINESS_ID, false);
+        var access = mock(PackageAccess.class);
+        var apps = mock(IAppManagerService.class);
+        var store = mock(IStoreStatusService.class);
+        var iosApp = new AppManager();
+        iosApp.setId(27L);
+        when(apps.selectAppManagerByPlatformAndPackage("ios", "com.test")).thenReturn(iosApp);
+        when(store.insertStoreStatus(any())).thenAnswer(call -> {
+            StoreStatus value = call.getArgument(0);
+            value.setId(28L);
+            return 1;
+        });
+        var transaction = new TransactionTemplate(new AbstractPlatformTransactionManager() {
+            protected Object doGetTransaction() { return new Object(); }
+            protected void doBegin(Object tx, org.springframework.transaction.TransactionDefinition definition) {}
+            protected void doCommit(DefaultTransactionStatus status) {}
+            protected void doRollback(DefaultTransactionStatus status) {}
+        });
+        var policy = new PackageResourcePolicy(access, apps, null, null, null, null);
+        var registry = new PackageAdminRegistry(apps, store, mock(IAppStatisticsService.class),
+                mock(IEventConfigService.class), mock(IEvnetHistoryService.class), mock(IEventErrorService.class),
+                mock(IAppPwaService.class), mock(ILoadCountService.class), mock(IAppEventRecordService.class),
+                mock(IReviewsRecordService.class), mock(IAppNotifyService.class), mock(org.jeecg.modules.packagemanagement.application.domains.IClientDomainService.class), access, transaction, policy);
+        var resource = (ManagedResource<StoreStatus>) registry.get("store");
+        var submitted = new StoreStatus();
+        submitted.setPackageCode("com.test");
+        submitted.setPlatform("ios");
+        submitted.setAppleAppId("1234567890");
+
+        StoreStatus created = resource.add(actor, submitted);
+
+        assertEquals("ios", created.getPlatform());
+        assertEquals("1234567890", created.getAppleAppId());
+        verify(access).lockRows(actor, "pkg_app_manager", List.of(27L));
+        submitted.setPlatform("android");
+        assertThrows(PackageFailure.class, () -> resource.add(actor, submitted));
+        verify(store, times(1)).insertStoreStatus(any());
+    }
 
     @Test
     @SuppressWarnings("unchecked")

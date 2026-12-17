@@ -31,7 +31,7 @@ export const definitions: Record<string,PackageDefinition> = {
     field('gaidAidThreshold','同一 GAID 关联 AID 阈值',{type:'number'}),field('aidDeviceThreshold','同一 AID 设备数阈值',{type:'number'}),
     field('aidGaidSwitchThreshold','同一 AID 的 GAID 切换阈值',{type:'number'}),field('riskWindowSeconds','风控计数窗口（秒）',{type:'number'}),
     field('referrerBlacklistJson','InstallReferrer 黑名单模板（JSON）',{type:'textarea'}),field('userName','归属用户',{readonly:true}),field('updateDate','更新时间',{type:'datetime',readonly:true})]},
-  store:{domain:'store',title:'上架状态',export:false,filters:['packageCode','status','appleAppId'],fields:[{...pkg,immutable:false},field('platform','平台',{readonly:true,options:[{value:'android',label:'安卓'},{value:'ios',label:'iOS'}]}),field('appleAppId','Apple ID',{readonly:true}),field('status','上架状态',{type:'number'}),
+  store:{domain:'store',title:'上架状态',export:false,filters:['packageCode','status','appleAppId'],fields:[{...pkg,immutable:false},field('platform','平台',{type:'dict',required:true,readonly:true,options:[{value:'android',label:'安卓'},{value:'ios',label:'iOS'}]}),field('appleAppId','Apple ID',{readonly:true}),field('status','上架状态',{type:'number'}),
     field('successEmail','过审邮箱'),field('failEmail','下架邮箱'),field('storeUrl','市场链接',{readonly:true}),
     field('successDate','过审日期',{readonly:true}),field('failDate','下架日期',{readonly:true}),field('failReason','下架原因',{readonly:true,type:'textarea'})]},
   statistics:{domain:'statistics',title:'应用统计',filters:['packageCode','subAreas'],fields:[pkg,status,field('url','主链接'),field('shunt','是否分流',{type:'switch'}),field('subAreas','隐藏地区',{type:'dict',dict:'app_area'}),field('subUrl','隐藏链接'),

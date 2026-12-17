@@ -32,6 +32,38 @@ class PackageBusinessTest {
   verify(mail).sendEmail(anyString(),eq("GP上架"),eq("two"));
  }
  static void inject(Object bean,String field,Object value){ReflectionTestUtils.setField(bean,field,value);}
+ @Test void newStoreListingUsesSelectedPlatformAndNormalizesAppleId() {
+  var mapper = mock(StoreStatusMapper.class);
+  var service = new StoreStatusServiceImpl();
+  inject(service, "storeStatusMapper", mapper);
+  when(mapper.insertStoreStatus(any())).thenReturn(1);
+  var ios = new StoreStatus();
+  ios.setPackageCode("com.test");
+  ios.setPlatform(" iOS ");
+  ios.setAppleAppId(" 00123456789012345678 ");
+  assertEquals(1, service.insertStoreStatus(ios));
+  assertEquals("ios", ios.getPlatform());
+  assertEquals("00123456789012345678", ios.getAppleAppId());
+  assertEquals("https://apps.apple.com/us/app/id00123456789012345678", ios.getStoreUrl());
+  verify(mapper).selectStoreStatusByPlatformAndPackage("ios", "com.test");
+
+  var android = new StoreStatus();
+  android.setPackageCode(ios.getPackageCode());
+  android.setPlatform("android");
+  android.setAppleAppId("123");
+  assertEquals(1, service.insertStoreStatus(android));
+  assertNull(android.getAppleAppId());
+  verify(mapper).selectStoreStatusByPlatformAndPackage("android", "com.test");
+
+  var withoutAppleId = new StoreStatus();
+  withoutAppleId.setPlatform("ios");
+  withoutAppleId.setPackageCode("com.ios.pending");
+  withoutAppleId.setAppleAppId("  ");
+  assertEquals(1, service.insertStoreStatus(withoutAppleId));
+  assertNull(withoutAppleId.getAppleAppId());
+  assertNull(withoutAppleId.getStoreUrl());
+ }
+
  static StoreDelistMailService captureDelistMail(StoreStatusServiceImpl service) {
   var queue=mock(StoreDelistMailService.class);
   when(queue.recordTransition(any(),anyString(),any())).thenAnswer(invocation ->

@@ -9,6 +9,7 @@ import org.jeecg.modules.packagemanagement.application.port.StoreProbePort;
 import org.jeecg.modules.packagemanagement.application.store.IStoreStatusService;
 import org.jeecg.modules.packagemanagement.application.store.StoreDelistReason;
 import org.jeecg.modules.packagemanagement.application.store.StoreDelistMailService;
+import org.jeecg.modules.packagemanagement.application.store.StoreListing;
 import org.jeecg.modules.packagemanagement.application.store.StoreStatusQuery;
 
 
@@ -85,13 +86,12 @@ public class StoreStatusServiceImpl implements IStoreStatusService {
      */
     @Override
     public int insertStoreStatus(StoreStatus storeStatus) {
-        StoreStatus storeStatus1 = storeStatusMapper.selectStoreStatusByPackageName(storeStatus.getPackageCode());
-        if (storeStatus1 != null) {
+        StoreListing.normalizeNewListing(storeStatus);
+        if (storeStatusMapper.selectStoreStatusByPlatformAndPackage(storeStatus.getPlatform(), storeStatus.getPackageCode()) != null) {
             return -1;
-        } else {
-            storeStatus.setCreateDate(DateUtils.getNowDate());
-            return storeStatusMapper.insertStoreStatus(storeStatus);
         }
+        storeStatus.setCreateDate(DateUtils.getNowDate());
+        return storeStatusMapper.insertStoreStatus(storeStatus);
     }
 
     /**

@@ -222,6 +222,23 @@ test('app editor offers android and ios store fields', () => {
     assert.match(fs.readFileSync(path.join(root, 'src/views/packagemanagement/components/PackagePage.vue'), 'utf8'), /key!=='applicationCode'/);
   });
 });
+test('new store listing offers both platforms and submits Apple ID only for iOS', async () => {
+  const ts = require('typescript');
+  const source = fs.readFileSync(path.join(root, 'src/views/packagemanagement/package.data.ts'), 'utf8');
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const { definitions } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+  const platform = definitions.store.fields.find((field) => field.key === 'platform');
+  const appleId = definitions.store.fields.find((field) => field.key === 'appleAppId');
+  assert.deepEqual(platform.options.map(({ value }) => value), ['android', 'ios']);
+  assert.equal(platform.required, true);
+  assert.notEqual(appleId.required, true);
+
+  const page = fs.readFileSync(path.join(root, 'src/views/packagemanagement/components/PackagePage.vue'), 'utf8');
+  assert.match(page, /v-for="field in storeEditorFields"/);
+  assert.match(page, /field\.key === 'appleAppId' && model\.platform === 'ios'/);
+  assert.match(page, /definition\.domain === 'store' \? storeEditorFields\.value : editableFields\.value/);
+});
+
 test('app editor leaves ios apple id optional and defaults the store region', () => {
   const source = fs.readFileSync(path.join(root, 'src/views/packagemanagement/components/AppEditor.vue'), 'utf8');
   assert.doesNotMatch(source, /appleAppId' && props\.model\.platform === 'ios'/);

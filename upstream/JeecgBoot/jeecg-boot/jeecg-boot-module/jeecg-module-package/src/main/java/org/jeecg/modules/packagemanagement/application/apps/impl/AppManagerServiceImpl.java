@@ -52,6 +52,11 @@ public class AppManagerServiceImpl implements IAppManagerService {
         refresh(normalized);return row;
     }
 
+    @Override
+    public AppManager selectAppManagerByPlatformAndPackage(String platform, String packageCode) {
+        return appManagerMapper.selectAppManagerByPlatformAndPackage(platform, packageCode);
+    }
+
     /**
      * 查询【请填写功能名称】列表
      *

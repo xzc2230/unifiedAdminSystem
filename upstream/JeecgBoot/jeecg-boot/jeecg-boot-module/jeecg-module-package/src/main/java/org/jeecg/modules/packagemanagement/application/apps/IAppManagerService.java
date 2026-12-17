@@ -22,6 +22,8 @@ public interface IAppManagerService {
 
     public AppManager selectAppManagerByPackageName(String packageName);
 
+    AppManager selectAppManagerByPlatformAndPackage(String platform, String packageCode);
+
     /**
      * 查询【请填写功能名称】列表
      *

@@ -99,7 +99,7 @@
               <span class="section-caption">带 * 的为必填项</span>
             </header>
             <div class="field-grid">
-              <a-form-item v-for="field in editableFields" :key="field.key" :class="{ 'full-width': field.type === 'textarea' }" :label="field.label" :name="field.key" :rules="field.required ? [{required:true,message:`请填写${field.label}`}] : []">
+              <a-form-item v-for="field in storeEditorFields" :key="field.key" :class="{ 'full-width': field.type === 'textarea' }" :label="field.label" :name="field.key" :rules="storeFieldRules(field)">
                 <PackageField :field="field" :value="model[field.key]" :options="optionsFor(field)" :domain="definition.domain" :disabled="Boolean(field.readonly || field.immutable && editId != null)" @update:value="setField(field,$event)" />
               </a-form-item>
             </div>
@@ -237,6 +237,17 @@ const detail=ref<Record<string,any>>({});
 const editorForm=ref(),pwaEditor=ref();
 const fieldsByKey=Object.fromEntries(definition.fields.map(f=>[f.key,f]));
 const editableFields=computed(()=>definition.fields.filter(f=>(!f.readonly || definition.domain === 'apps' && f.key === 'userName' && editId.value == null || definition.domain === 'notifications' && ['appName','appIcon','appHost'].includes(f.key)) && (definition.domain !== 'apps' || f.key === 'userName' || editId.value == null || canAppField(appPermissions.value,'edit',f.key))).map(f=>definition.domain==='apps'?{...f,required:appFieldRequired(f,editId.value!=null,canAppField(appPermissions.value,'query',f.key)||dirtyAppFields.value.has(f.key))}:f));
+const storeEditorFields = computed(() => {
+  if (editId.value != null) return editableFields.value;
+  return definition.fields
+    .filter((field) => !field.readonly || field.key === 'platform' || (field.key === 'appleAppId' && model.platform === 'ios'))
+    .map((field) => ({ ...field, readonly: false }));
+});
+function storeFieldRules(field: PackageFieldSpec) {
+  if (field.key === 'appleAppId') return [{ pattern: /^\s*[0-9]*\s*$/, message: 'Apple ID 必须是数字' }];
+  if (field.key === 'platform') return [{ required: true, message: '请选择平台' }];
+  return field.required ? [{ required: true, message: `请填写${field.label}` }] : [];
+}
 const detailFields=computed(()=>[...definition.fields.filter(f=>!['startReqTime','endReqTime'].includes(f.key)),...Object.keys(detail.value).filter(k=>!fieldsByKey[k]).map(key=>({key,label:({id:'编号',eventId:'事件编号',reviewsId:'评论编号',tags:'标签',score:'评分分布',reviewsRecords:'评论集合',appCode:'推广码',appSub:'域名后缀',appType:'应用类型',userId:'归属用户',userName:'归属用户名称',createTime:'创建时间',updateTime:'更新时间',updateDate:'更新时间'} as Record<string,string>)[key] || key}))].filter(f=>f.key!=='canManage' && !((definition.domain==='apps') && ['userName','userId'].includes(f.key)) && (definition.domain!=='apps'||canAppField(appPermissions.value,'query',f.key))));
 function optionsFor(field:PackageFieldSpec):PackageOption[] {
   if(field.dict==='app_area') {
@@ -244,6 +255,7 @@ function optionsFor(field:PackageFieldSpec):PackageOption[] {
     return [...new Map(rows.map(row=>[countryCode(row.value),{...row,value:countryCode(row.value),label:APP_AREA_OPTIONS.find(option=>option.value===countryCode(row.value))?.label || row.label}])).values()];
   }
   if(field.key==='status' && definition.domain==='apps') return [...APP_STATUS_OPTIONS];
+  if(field.key==='platform' && definition.domain==='store') return field.options || [];
   if(field.key==='status' && definition.domain==='store') return [{value:0,label:'待上架'},{value:1,label:'已上架'},{value:2,label:'已下架'}];
   if(field.type==='parent') return parentApps.value.map(v=>({value:v.id,label:`${v.appName} (${v.appHost || v.id})`}));
   return dicts[field.dict || ''] || [];
@@ -365,6 +377,7 @@ async function openEditor(record?:Record<string,any>) {
   Object.keys(model).forEach(k=>delete model[k]);
   const defaults=definition.domain==='apps' && record?{}:{status:0,whetherRestrict:0,whetherUs:0,whetherUse:0,shunt:0,downloadCount:0,reviews:0,appEvent:'0',reviewsRecords:[],tags:'[]',score:'{}'};
   Object.assign(model,defaults,data);
+  if(definition.domain==='store' && !record) model.platform='android';
   if(definition.domain==='apps' && !record) model.userName=useUserStore().getUserInfo?.username || '';
   if(!Array.isArray(model.reviewsRecords)) model.reviewsRecords=[];
   if(definition.domain==='statistics' && model.subAreas!=null) model.subAreas=countryCode(model.subAreas);
@@ -382,7 +395,8 @@ async function save() {
   await editorForm.value.validate();
   saving.value=true;
   try {
-    let payload=Object.fromEntries(editableFields.value.filter(f=>!f.readonly).map(f=>[f.key,model[f.key]]));
+    const fields = definition.domain === 'store' ? storeEditorFields.value : editableFields.value;
+    let payload=Object.fromEntries(fields.filter(f=>!f.readonly).map(f=>[f.key,model[f.key]]));
     if(definition.domain==='apps') {payload=appEditPayload(payload,appPermissions.value,editId.value!=null,initialAppModel.value,[...dirtyAppFields.value]);if('areas' in payload)payload.areas=fromAreas(payload.areas);if('blockedProviders' in payload)payload.blockedProviders=fromProviders(payload.blockedProviders);}
     if(definition.domain==='store') {const link=marketLink(model);if(link) payload.storeUrl=link.href;}
     if(definition.domain==='pwa') {const pwa=pwaEditor.value.payload();payload={...payload,appType:definition.appType,appSub:pwa.appSub,tags:pwa.tags,score:pwa.score,reviewsRecords:pwa.reviewsRecords};}
